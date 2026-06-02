@@ -1,24 +1,30 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { sendNotification } from "../src/terminal.ts";
+import { createNotifier, sendNotification } from "../src/terminal.ts";
 import type { NotifyConfig } from "../src/types.ts";
 
 const ESC = "\x1b";
 const ST = `${ESC}\\`;
-const savedTmux = process.env.TMUX;
+const savedEnv = {
+  KITTY_WINDOW_ID: process.env.KITTY_WINDOW_ID,
+  TMUX: process.env.TMUX,
+};
 
 let originalWrite: typeof process.stdout.write;
 let output = "";
 
 beforeEach(() => {
+  delete process.env.KITTY_WINDOW_ID;
   delete process.env.TMUX;
 });
 
 afterEach(() => {
   process.stdout.write = originalWrite;
   output = "";
-  if (savedTmux === undefined) delete process.env.TMUX;
-  else process.env.TMUX = savedTmux;
+  for (const [key, value] of Object.entries(savedEnv)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
 });
 
 function captureStdout(): void {
@@ -33,25 +39,67 @@ function config(title = "Title", body = "Body"): NotifyConfig {
   return { title, body };
 }
 
+function captureSpawn(): { calls: unknown[][]; spawn: typeof import("node:child_process").spawn } {
+  const calls: unknown[][] = [];
+  const spawn = ((...args: unknown[]) => {
+    calls.push(args);
+    return { unref() {} };
+  }) as typeof import("node:child_process").spawn;
+  return { calls, spawn };
+}
+
 describe("terminal notifications", () => {
-  it("writes Kitty OSC 99 payloads", () => {
+  it("writes Kitty OSC 99 payloads when Kitty is detected", () => {
+    process.env.KITTY_WINDOW_ID = "1";
     captureStdout();
     sendNotification(config("π - pi-notify", "done\nnow"));
 
     const title = Buffer.from("π - pi-notify", "utf8").toString("base64");
     const body = Buffer.from("done\nnow", "utf8").toString("base64");
-    assert.equal(output, `${ESC}]99;i=pi-${process.pid}:d=0:e=1;${title}${ST}${ESC}]99;i=pi-${process.pid}:p=body:e=1;${body}${ST}`);
+    assert.equal(output, `${ESC}]99;i=pi-${process.pid}:d=0:e=1:o=always;${title}${ST}${ESC}]99;i=pi-${process.pid}:p=body:e=1;${body}${ST}`);
   });
 
   it("wraps Kitty OSC 99 sequences for tmux passthrough", () => {
     process.env.TMUX = "/tmp/tmux";
+    const notifier = createNotifier({ readTmuxClientInfo: () => "xterm-kitty xterm-kitty" });
     captureStdout();
-    sendNotification(config("Pi", "done"));
+    notifier.sendNotification(config("Pi", "done"));
 
     const title = Buffer.from("Pi", "utf8").toString("base64");
     const body = Buffer.from("done", "utf8").toString("base64");
-    const titleSequence = `${ESC}]99;i=pi-${process.pid}:d=0:e=1;${title}${ST}`.replaceAll(ESC, ESC + ESC);
+    const titleSequence = `${ESC}]99;i=pi-${process.pid}:d=0:e=1:o=always;${title}${ST}`.replaceAll(ESC, ESC + ESC);
     const bodySequence = `${ESC}]99;i=pi-${process.pid}:p=body:e=1;${body}${ST}`.replaceAll(ESC, ESC + ESC);
     assert.equal(output, `${ESC}Ptmux;${titleSequence}${ST}${ESC}Ptmux;${bodySequence}${ST}`);
+  });
+
+  it("uses AppleScript when Kitty is not detected", () => {
+    const { calls, spawn } = captureSpawn();
+    const notifier = createNotifier({ spawn });
+
+    captureStdout();
+    notifier.sendNotification(config('Pi "notify"', "done\\now"));
+
+    assert.equal(output, "");
+    assert.deepEqual(calls, [
+      ["osascript", ["-e", 'display notification "done\\\\now" with title "Pi \\"notify\\""'], { detached: true, stdio: "ignore" }],
+    ]);
+  });
+
+  it("uses AppleScript for a non-Kitty tmux client even when KITTY_WINDOW_ID is stale", () => {
+    process.env.TMUX = "/tmp/tmux";
+    process.env.KITTY_WINDOW_ID = "stale";
+    const { calls, spawn } = captureSpawn();
+    const notifier = createNotifier({
+      spawn,
+      readTmuxClientInfo: () => "xterm-ghostty ghostty",
+    });
+
+    captureStdout();
+    notifier.sendNotification(config("Pi", "done"));
+
+    assert.equal(output, "");
+    assert.deepEqual(calls, [
+      ["osascript", ["-e", 'display notification "done" with title "Pi"'], { detached: true, stdio: "ignore" }],
+    ]);
   });
 });

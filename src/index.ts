@@ -15,11 +15,4 @@ export default function piNotify(pi: ExtensionAPI) {
     startedAt = undefined;
   });
 
-  pi.registerCommand("notify-test", {
-    description: "Send a test Pi native notification",
-    handler: async (_args, ctx) => {
-      sendNotification(getConfig(ctx));
-      ctx.ui.notify("Sent test notification", "info");
-    },
-  });
 }

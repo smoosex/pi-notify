@@ -7,16 +7,18 @@ const ST = `${ESC}\\`;
 type NotifierDependencies = {
   spawn: typeof spawn;
   readTmuxClientInfo: () => string | undefined;
+  generateId: () => string;
 };
 
 export function createNotifier(dependencies: Partial<NotifierDependencies> = {}) {
   const spawnCommand = dependencies.spawn ?? spawn;
   const tmuxClientInfo = dependencies.readTmuxClientInfo ?? readTmuxClientInfo;
+  const genId = dependencies.generateId ?? (() => `pi-${Date.now()}`);
 
   return {
     sendNotification(config: NotifyConfig): void {
       try {
-        if (isKitty(tmuxClientInfo)) notifyKitty(config.title, config.body);
+        if (isKitty(tmuxClientInfo)) notifyKitty(config.title, config.body, genId);
         else notifyAppleScript(config.title, config.body, spawnCommand);
 
         runSoundHook(config.soundCommand, spawnCommand);
@@ -50,10 +52,10 @@ function readTmuxClientInfo(): string | undefined {
   }
 }
 
-function notifyKitty(title: string, body: string): void {
+function notifyKitty(title: string, body: string, genId: () => string): void {
   const safeTitle = Buffer.from(title, "utf8").toString("base64");
   const safeBody = Buffer.from(body, "utf8").toString("base64");
-  const id = `pi-${process.pid}`;
+  const id = genId();
   writeSequence(`${ESC}]99;i=${id}:d=0:e=1:o=always;${safeTitle}${ST}`);
   writeSequence(`${ESC}]99;i=${id}:p=body:e=1;${safeBody}${ST}`);
 }

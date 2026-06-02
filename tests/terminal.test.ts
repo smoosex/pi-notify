@@ -16,6 +16,7 @@ let output = "";
 beforeEach(() => {
   delete process.env.KITTY_WINDOW_ID;
   delete process.env.TMUX;
+  resetFixedId();
 });
 
 afterEach(() => {
@@ -48,27 +49,37 @@ function captureSpawn(): { calls: unknown[][]; spawn: typeof import("node:child_
   return { calls, spawn };
 }
 
+let nextId = 0;
+function fixedId(): string {
+  return `pi-test-${nextId++}`;
+}
+
+function resetFixedId(): void {
+  nextId = 0;
+}
+
 describe("terminal notifications", () => {
   it("writes Kitty OSC 99 payloads when Kitty is detected", () => {
     process.env.KITTY_WINDOW_ID = "1";
+    const notifier = createNotifier({ generateId: fixedId });
     captureStdout();
-    sendNotification(config("π - pi-notify", "done\nnow"));
+    notifier.sendNotification(config("π - pi-notify", "done\nnow"));
 
     const title = Buffer.from("π - pi-notify", "utf8").toString("base64");
     const body = Buffer.from("done\nnow", "utf8").toString("base64");
-    assert.equal(output, `${ESC}]99;i=pi-${process.pid}:d=0:e=1:o=always;${title}${ST}${ESC}]99;i=pi-${process.pid}:p=body:e=1;${body}${ST}`);
+    assert.equal(output, `${ESC}]99;i=pi-test-0:d=0:e=1:o=always;${title}${ST}${ESC}]99;i=pi-test-0:p=body:e=1;${body}${ST}`);
   });
 
   it("wraps Kitty OSC 99 sequences for tmux passthrough", () => {
     process.env.TMUX = "/tmp/tmux";
-    const notifier = createNotifier({ readTmuxClientInfo: () => "xterm-kitty xterm-kitty" });
+    const notifier = createNotifier({ readTmuxClientInfo: () => "xterm-kitty xterm-kitty", generateId: fixedId });
     captureStdout();
     notifier.sendNotification(config("Pi", "done"));
 
     const title = Buffer.from("Pi", "utf8").toString("base64");
     const body = Buffer.from("done", "utf8").toString("base64");
-    const titleSequence = `${ESC}]99;i=pi-${process.pid}:d=0:e=1:o=always;${title}${ST}`.replaceAll(ESC, ESC + ESC);
-    const bodySequence = `${ESC}]99;i=pi-${process.pid}:p=body:e=1;${body}${ST}`.replaceAll(ESC, ESC + ESC);
+    const titleSequence = `${ESC}]99;i=pi-test-0:d=0:e=1:o=always;${title}${ST}`.replaceAll(ESC, ESC + ESC);
+    const bodySequence = `${ESC}]99;i=pi-test-0:p=body:e=1;${body}${ST}`.replaceAll(ESC, ESC + ESC);
     assert.equal(output, `${ESC}Ptmux;${titleSequence}${ST}${ESC}Ptmux;${bodySequence}${ST}`);
   });
 

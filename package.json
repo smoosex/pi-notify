@@ -1,5 +1,5 @@
 {
-  "name": "pi-notify",
+  "name": "@smoose/pi-notify",
   "version": "0.1.0",
   "description": "Native terminal notifications for Pi when the agent is ready for input.",
   "type": "module",
@@ -13,6 +13,14 @@
     "extensions": [
       "./src/index.ts"
     ]
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/smoosex/pi-nofity.git"
+  },
+  "homepage": "https://github.com/smoosex/pi-nofity",
+  "bugs": {
+    "url": "https://github.com/smoosex/pi-nofity/issues"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*"

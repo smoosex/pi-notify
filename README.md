@@ -5,20 +5,7 @@ Pi extension that sends a native terminal notification when the agent finishes a
 ## Install
 
 ```bash
-pi install ./
-```
-
-For quick testing:
-
-```bash
-pi -e ./src/index.ts
-```
-
-## Development
-
-```bash
-npm test
-npm run typecheck
+pi install npm:@smoose/pi-notify
 ```
 
 ## Configuration

@@ -1,6 +1,6 @@
 {
   "name": "@smoose/pi-notify",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Native terminal notifications for Pi when the agent is ready for input.",
   "type": "module",
   "keywords": [

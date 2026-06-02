@@ -14,13 +14,16 @@
       "./src/index.ts"
     ]
   },
+  "files": [
+    "src/"
+  ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/smoosex/pi-nofity.git"
+    "url": "git+https://github.com/smoosex/pi-notify.git"
   },
-  "homepage": "https://github.com/smoosex/pi-nofity",
+  "homepage": "https://github.com/smoosex/pi-notify",
   "bugs": {
-    "url": "https://github.com/smoosex/pi-nofity/issues"
+    "url": "https://github.com/smoosex/pi-notify/issues"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*"

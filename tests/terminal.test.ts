@@ -8,6 +8,9 @@ const ST = `${ESC}\\`;
 const savedEnv = {
   KITTY_WINDOW_ID: process.env.KITTY_WINDOW_ID,
   TMUX: process.env.TMUX,
+  TERM_PROGRAM: process.env.TERM_PROGRAM,
+  TERM: process.env.TERM,
+  GHOSTTY_RESOURCES_DIR: process.env.GHOSTTY_RESOURCES_DIR,
 };
 
 let originalWrite: typeof process.stdout.write;
@@ -16,6 +19,9 @@ let output = "";
 beforeEach(() => {
   delete process.env.KITTY_WINDOW_ID;
   delete process.env.TMUX;
+  delete process.env.TERM_PROGRAM;
+  delete process.env.GHOSTTY_RESOURCES_DIR;
+  process.env.TERM = "xterm-256color";
   resetFixedId();
 });
 
@@ -102,7 +108,7 @@ describe("terminal notifications", () => {
     const { calls, spawn } = captureSpawn();
     const notifier = createNotifier({
       spawn,
-      readTmuxClientInfo: () => "xterm-ghostty ghostty",
+      readTmuxClientInfo: () => "xterm-256color xterm-256color",
     });
 
     captureStdout();
@@ -112,5 +118,46 @@ describe("terminal notifications", () => {
     assert.deepEqual(calls, [
       ["osascript", ["-e", 'display notification "done" with title "Pi"'], { detached: true, stdio: "ignore" }],
     ]);
+  });
+
+  it("writes Ghostty OSC 777 payload when Ghostty env is detected", () => {
+    process.env.TERM_PROGRAM = "ghostty";
+    const { calls, spawn } = captureSpawn();
+    const notifier = createNotifier({ spawn });
+    captureStdout();
+    notifier.sendNotification(config("Pi", "done"));
+
+    assert.equal(output, `${ESC}]777;notify;Pi;done\x07`);
+    assert.deepEqual(calls, []);
+  });
+
+  it("detects Ghostty via TERM or GHOSTTY_RESOURCES_DIR", () => {
+    const { calls, spawn } = captureSpawn();
+    const notifier = createNotifier({ spawn });
+    captureStdout();
+    for (const env of [{ TERM: "xterm-ghostty" }, { GHOSTTY_RESOURCES_DIR: "/app" }]) {
+      delete process.env.TERM_PROGRAM;
+      delete process.env.GHOSTTY_RESOURCES_DIR;
+      process.env.TERM = "xterm-256color";
+      Object.assign(process.env, env);
+      output = "";
+      calls.length = 0;
+      notifier.sendNotification(config("Pi", "done"));
+      assert.equal(output, `${ESC}]777;notify;Pi;done\x07`);
+      assert.deepEqual(calls, []);
+    }
+  });
+
+  it("sanitizes Ghostty title semicolons and prefers tmux client info over stale env", () => {
+    process.env.TMUX = "/tmp/tmux";
+    process.env.KITTY_WINDOW_ID = "stale";
+    const { calls, spawn } = captureSpawn();
+    const notifier = createNotifier({ spawn, readTmuxClientInfo: () => "xterm-ghostty ghostty" });
+    captureStdout();
+    notifier.sendNotification(config("a;b\\c", "x\ny"));
+
+    const inner = `${ESC}]777;notify;a b\\c;x y\x07`.replaceAll(ESC, ESC + ESC);
+    assert.equal(output, `${ESC}Ptmux;${inner}${ST}`);
+    assert.deepEqual(calls, []);
   });
 });

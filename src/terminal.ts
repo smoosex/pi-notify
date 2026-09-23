@@ -18,7 +18,9 @@ export function createNotifier(dependencies: Partial<NotifierDependencies> = {})
   return {
     sendNotification(config: NotifyConfig): void {
       try {
-        if (isKitty(tmuxClientInfo)) notifyKitty(config.title, config.body, genId);
+        const terminal = detectTerminal(tmuxClientInfo);
+        if (terminal === "kitty") notifyKitty(config.title, config.body, genId);
+        else if (terminal === "ghostty") notifyGhostty(config.title, config.body);
         else notifyAppleScript(config.title, config.body, spawnCommand);
 
         runSoundHook(config.soundCommand, spawnCommand);
@@ -33,12 +35,25 @@ export function sendNotification(config: NotifyConfig): void {
   defaultNotifier.sendNotification(config);
 }
 
-function isKitty(readClientInfo: () => string | undefined): boolean {
-  if (!process.env.TMUX) return Boolean(process.env.KITTY_WINDOW_ID);
+function detectTerminal(readClientInfo: () => string | undefined): "kitty" | "ghostty" | "other" {
+  if (process.env.TMUX) {
+    const info = readClientInfo()?.toLowerCase();
+    if (info) {
+      if (info.includes("kitty")) return "kitty";
+      if (info.includes("ghostty")) return "ghostty";
+      return "other";
+    }
+  }
 
-  const info = readClientInfo()?.toLowerCase();
-  if (info) return info.includes("kitty");
-  return Boolean(process.env.KITTY_WINDOW_ID);
+  if (process.env.KITTY_WINDOW_ID) return "kitty";
+  if (isGhosttyEnv()) return "ghostty";
+  return "other";
+}
+
+function isGhosttyEnv(): boolean {
+  if (process.env.TERM_PROGRAM?.toLowerCase() === "ghostty") return true;
+  if ((process.env.TERM ?? "").toLowerCase().includes("ghostty")) return true;
+  return Boolean(process.env.GHOSTTY_RESOURCES_DIR);
 }
 
 function readTmuxClientInfo(): string | undefined {
@@ -58,6 +73,14 @@ function notifyKitty(title: string, body: string, genId: () => string): void {
   const id = genId();
   writeSequence(`${ESC}]99;i=${id}:d=0:e=1:o=always;${safeTitle}${ST}`);
   writeSequence(`${ESC}]99;i=${id}:p=body:e=1;${safeBody}${ST}`);
+}
+
+function notifyGhostty(title: string, body: string): void {
+  writeSequence(`${ESC}]777;notify;${ghosttyField(title).replace(/;/g, " ")};${ghosttyField(body)}\x07`);
+}
+
+function ghosttyField(value: string): string {
+  return value.replace(/[\x00-\x1f\x7f]/g, " ").trim();
 }
 
 function notifyAppleScript(title: string, body: string, spawnCommand: typeof spawn): void {

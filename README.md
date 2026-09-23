@@ -16,9 +16,9 @@ pi install npm:@smoose/pi-notify
 - `PI_NOTIFY_MESSAGE_MAX`: max message characters before ellipsis, default `80`, max `500`
 - `PI_NOTIFY_SOUND_CMD`: optional shell command run after notification
 
-Kitty uses OSC 99 with `o=always`. Non-Kitty terminals fall back to macOS AppleScript notifications via `osascript`. Inside tmux, the active tmux client is checked so stale `KITTY_WINDOW_ID` values do not force Kitty mode.
+Kitty uses OSC 99 with `o=always`. Ghostty uses OSC 777 (`notify`), detected via `TERM_PROGRAM`, `TERM`, or `GHOSTTY_RESOURCES_DIR`. Other terminals fall back to macOS AppleScript notifications via `osascript`. Inside tmux, the active tmux client is checked so stale `KITTY_WINDOW_ID` values do not force Kitty mode.
 
-When running Kitty inside tmux, enable passthrough:
+When running inside tmux, enable passthrough:
 
 ```tmux
 set -g allow-passthrough all
